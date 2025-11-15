@@ -1,0 +1,281 @@
+!pip install kaggle
+from google.colab import files
+
+# Upload Kaggle API key (kaggle.json)
+files.upload()
+
+# Move kaggle.json to the correct directory
+!mkdir -p ~/.kaggle
+!mv kaggle.json ~/.kaggle/
+!chmod 600 ~/.kaggle/kaggle.json
+
+!kaggle competitions download -c deepfake-detection-challenge
+
+!mkdir -p /content/dataset/videos
+!unzip -q /content/deepfake-detection-challenge.zip -d /content/dataset/videos
+
+!ls /content/dataset/videos
+
+!kaggle datasets download -d manjilkarki/deepfake-and-real-images
+
+
+!mkdir -p /content/dataset/images
+!unzip -q /content/deepfake-and-real-images.zip -d /content/dataset/images
+
+
+!ls /content/dataset/images
+
+import os
+
+# List first 10 items in the video dataset
+print("Video Dataset Files:", os.listdir("/content/dataset/videos")[:10])
+
+# List first 10 items in the image dataset
+print("Image Dataset Files:", os.listdir("/content/dataset/images")[:10])
+
+
+import os
+import cv2
+import numpy as np
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropout
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.preprocessing import image
+from sklearn.model_selection import train_test_split
+from sklearn.utils import shuffle
+import matplotlib.pyplot as plt
+
+# Import necessary libraries for image data processing and augmentation
+import tensorflow as tf
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+
+# Define the paths to the training and test datasets
+train_dir = "/content/dataset/images/Dataset/Train"  # Folder containing training images
+test_dir = "/content/dataset/images/Dataset/Test"    # Folder containing test images
+
+# Initialize an ImageDataGenerator for rescaling pixel values and splitting validation data
+# rescale=1./255 normalizes pixel values to [0, 1]
+# validation_split=0.2 reserves 20% of training data for validation
+# This helps prevent overfitting and allows us to monitor validation accuracy
+
+datagen = ImageDataGenerator(rescale=1./255, validation_split=0.2)
+
+# Load training data from the directory
+# subset="training" ensures only the training split is loaded
+train_generator = datagen.flow_from_directory(
+    train_dir,
+    target_size=(224, 224),  # Resize images to 224x224 pixels
+    batch_size=32,           # Number of images per batch
+    class_mode="binary",    # For binary classification (Fake or Real)
+    subset="training"
+)
+
+# Load validation data from the directory
+# subset="validation" ensures only the validation split is loaded
+val_generator = datagen.flow_from_directory(
+    train_dir,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode="binary",
+    subset="validation"
+)
+
+# Load test data from the test directory
+# No split needed for test data
+# Used to evaluate the final model performance
+test_generator = datagen.flow_from_directory(
+    test_dir,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode="binary"
+)
+
+# Now, train_generator, val_generator, and test_generator are ready to use for model training and evaluation
+
+# Import necessary layers for building a Convolutional Neural Network (CNN)
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropout, Input
+
+# Build a simple but effective CNN model for deepfake detection
+# The model consists of several convolutional and pooling layers to extract features
+# Followed by dense layers for classification
+model = Sequential([
+    Input(shape=(224, 224, 3)),  # Input layer for 224x224 RGB images
+    Conv2D(32, (3,3), activation='relu'),  # First convolutional layer
+    MaxPooling2D(2,2),                    # First pooling layer
+
+    Conv2D(64, (3,3), activation='relu'), # Second convolutional layer
+    MaxPooling2D(2,2),                    # Second pooling layer
+
+    Conv2D(128, (3,3), activation='relu'),# Third convolutional layer
+    MaxPooling2D(2,2),                    # Third pooling layer
+
+    Flatten(),                            # Flatten feature maps to a 1D vector
+    Dense(128, activation='relu'),         # Fully connected layer
+    Dropout(0.5),                         # Dropout for regularization
+    Dense(1, activation='sigmoid')         # Output layer for binary classification
+])
+
+# Compile the model with Adam optimizer and binary crossentropy loss
+# Metrics=['accuracy'] will report accuracy during training and validation
+model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+
+# Display the model architecture summary
+model.summary()
+
+# You can experiment with more layers, different optimizers, or regularization for better results
+
+# Train the CNN model using the training and validation data generators
+# history will store the training/validation accuracy and loss for each epoch
+# You can increase the number of epochs for better accuracy, but watch for overfitting
+
+history = model.fit(
+    train_generator,           # Training data
+    validation_data=val_generator,  # Validation data
+    epochs=10                  # Number of training epochs
+)
+
+# After training, you can plot history.history['accuracy'] and history.history['val_accuracy'] to visualize performance
+
+# Evaluate the trained model on the test data to see how well it performs
+# This will output the loss and accuracy on the test set
+# test_loss: The loss value on the test data
+# test_acc: The accuracy of the model on the test data
+
+test_loss, test_acc = model.evaluate(test_generator)
+
+# Print the test accuracy in a readable format
+print(f"Test Accuracy: {test_acc:.4f}")
+
+# If accuracy is low, consider tuning the model or training for more epochs
+
+model.save("/content/deepfake_model.h5")
+
+!ls /content/dataset/videos
+
+
+output_path = '/content/dataset/videos/train_sample_videos'
+
+
+import os
+from IPython.display import Video, display
+
+output_path = '/content/dataset/videos/train_sample_videos'  # Use the correct folder name
+
+video_files = [os.path.join(output_path, f) for f in os.listdir(output_path) if f.endswith('.mp4')]
+print("Available video files:", video_files[:10])
+
+if video_files:
+    display(Video(video_files[0], width=600, height=400))
+else:
+    print("No video files found!")
+
+
+from IPython.display import Video, display
+
+# Play the first video
+display(Video('/content/dataset/videos/train_sample_videos/deyyistcrd.mp4', width=600, height=400))
+
+
+from IPython.display import HTML
+
+video_path = video_files[0]  # first video
+# Embed video using HTML tag for better control
+HTML(f"""
+<video width="600" height="400" controls>
+  <source src="{video_path}" type="video/mp4">
+  Your browser does not support the video tag.
+</video>
+""")
+
+import cv2
+
+# Open the video file
+cap = cv2.VideoCapture(video_files[0])
+# Check if the video file was opened successfully
+if not cap.isOpened():
+    print("⚠️ Video is not playable (might be corrupted)")
+else:
+    print("✅ Video is valid")
+# Release the video capture object
+cap.release()
+
+from google.colab import files
+
+# Download the first video file
+files.download(video_files[0])
+
+import os
+import cv2
+
+# Function to extract frames from a video file
+# video_path: path to the input video
+# output_folder: directory to save extracted frames
+# num_frames: number of frames to extract (default: 100)
+def extract_frames(video_path, output_folder, num_frames=100):
+    # Open the video file for reading
+    cap = cv2.VideoCapture(video_path)
+    count = 0
+
+    # Create a subfolder for each video using its name
+    video_name = os.path.splitext(os.path.basename(video_path))[0]
+    video_folder = os.path.join(output_folder, video_name)
+    os.makedirs(video_folder, exist_ok=True)
+
+    # Loop through the video and save frames as images
+    while cap.isOpened() and count < num_frames:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        frame_path = os.path.join(video_folder, f"frame_{count}.jpg")
+        cv2.imwrite(frame_path, frame)
+        count += 1
+
+    # Release the video capture object
+    cap.release()
+    print(f"✅ Extracted {count} frames from {video_path} into {video_folder}")
+
+# Output folder to save the extracted frames
+frames_output_path = "/content/extracted_frames"
+os.makedirs(frames_output_path, exist_ok=True)
+
+# Pick the first video from the list of video files (from previous code)
+video_path = video_files[0]   # Use the first video in the list
+
+# Extract frames from the selected video (e.g., 50 frames)
+extract_frames(video_path, frames_output_path, num_frames=50)
+
+# You can use the extracted frames for model training, testing, or visualization
+
+# Import required libraries for prediction
+import numpy as np
+from tensorflow.keras.preprocessing import image
+import os
+import tensorflow as tf
+
+# Load the trained deepfake detection model from file
+model = tf.keras.models.load_model("/content/deepfake_model.h5")
+
+# Specify the path to a test frame (image) for prediction
+video_id = "deyyistcrd"  # Folder name created during frame extraction
+test_frame = os.path.join(frames_output_path, video_id, "frame_0.jpg")
+
+# Load and preprocess the test frame
+# Resize to 224x224, convert to array, and normalize pixel values
+img = image.load_img(test_frame, target_size=(224, 224))
+img_array = image.img_to_array(img) / 255.0  # Normalize to [0, 1]
+img_array = np.expand_dims(img_array, axis=0)  # Add batch dimension
+
+# Use the model to predict if the frame is fake or real
+prediction = model.predict(img_array)[0][0]
+
+# Print the prediction result in a readable format
+print("Prediction:", "Fake" if prediction > 0.5 else "Real")
+
+# You can test with different frames or videos for more results
+
+from google.colab import files
+
+# Download the trained model
+files.download("/content/deepfake_model.h5")
